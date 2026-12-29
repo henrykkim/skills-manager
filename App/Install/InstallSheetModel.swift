@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SkillsManagerCore
 
-/// Orchestrates paste → recognize → verify → install for the Install sheet.
+/// Orchestrates paste → recognize → verify → install for the Install drop-down.
 /// Every network/process step is cancellable; a newer paste always wins.
 @MainActor
 @Observable
@@ -15,6 +15,13 @@ final class InstallSheetModel {
         case installing(step: String)
         case success(log: String, installed: [PreviewSkill])
         case failure(message: String, log: String)
+    }
+
+    var isInstalling: Bool { if case .installing = phase { true } else { false } }
+    /// The paste box shows what was installed, but can't be edited, from
+    /// Install until Done.
+    var isFieldLocked: Bool {
+        switch phase { case .installing, .success: true; default: false }
     }
 
     var text: String = "" { didSet { if text != oldValue { scheduleRecognition() } } }
@@ -43,7 +50,7 @@ final class InstallSheetModel {
     /// The last preview shown, kept alive past a subsequent `.failure` phase
     /// so `retry()` has something to go back to (the computed `preview` is
     /// nil once `phase` moves to `.installing`/`.failure`/`.success`).
-    private var lastPreview: InstallPreview?
+    private(set) var lastPreview: InstallPreview?
 
     init(paths: ClaudePaths, github: GitHubClient, guesser: IntentGuesser, runner: CommandRunner) {
         self.paths = paths
@@ -168,6 +175,14 @@ final class InstallSheetModel {
 
     func retry() { if let lastPreview { phase = .preview(lastPreview) } }
 
+    /// A link or command dropped on the window or the panel. It replaces what's
+    /// there; a running install is left alone.
+    func accept(_ dropped: String) {
+        guard !isInstalling else { return }
+        if case .success = phase { reset() }
+        text = dropped
+    }
+
     func reset() {
         recognition?.cancel()
         generation += 1
@@ -184,5 +199,29 @@ final class InstallSheetModel {
     func cancel() {
         recognition?.cancel()
         generation += 1
+    }
+}
+
+extension InstallSheetModel.Phase {
+    /// Which screen this is, ignoring its details, so only a real change of
+    /// screen cross-fades.
+    var stage: Int {
+        switch self {
+        case .idle: 0
+        case .looking: 1
+        case .preview: 2
+        case .unrecognized: 3
+        case .installing: 4
+        case .success: 5
+        case .failure: 6
+        }
+    }
+
+    var showsList: Bool {
+        switch self {
+        case .preview(let preview): !preview.skills.isEmpty
+        case .success(_, let installed): !installed.isEmpty
+        default: false
+        }
     }
 }
