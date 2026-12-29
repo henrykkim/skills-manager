@@ -46,6 +46,7 @@ Native SwiftUI macOS app that shows which Claude Code skills and plugins are ins
 - `resolvingSymlinksInPath()` strips `/private`. Use `realpath(3)` when matching FSEvents paths.
 - claude.ai cloud skills have no API. Read them from `~/Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/`.
 - `npx skills` records installs in `~/.agents/.skill-lock.json`, keyed by folder name. Pass multiple skill names as separate arguments, not comma-joined.
+- Sandbox mode (`SKILLS_MANAGER_HOME`) must not touch real data. Get the usage file and settings from `ClaudePaths` (`usageStoreFile`, `makeDefaults()`), never `UserDefaults.standard` or the system folders. macOS ignores the folder in a `UserDefaults` suite path, so each sandbox gets its own suite name instead.
 - Plugin manifest `repository` may be a string or an object.
 - "Used" means explicitly invoked. Usage is read from `~/.claude/projects/**/*.jsonl`. The Cowork path for usage is unverified.
 - Apple FoundationModels is only a fallback for messy pasted text, after the deterministic parser. Gate it with `#available(macOS 26, *)` and weak-link it; the minimum stays macOS 14. Always verify its answer before showing a preview.

@@ -1,18 +1,49 @@
+import CryptoKit
 import Foundation
 
-/// Single source for every filesystem location the app reads.
+/// Single source for every filesystem location the app reads or writes.
 /// Inject `home` for tests; set env var SKILLS_MANAGER_HOME to sandbox the whole app.
+/// Sandboxed, the user's real history, settings and skills must stay untouched, so
+/// take the usage file and `UserDefaults` from here, never from the system directly.
 public struct ClaudePaths: Sendable {
     public let home: URL
+    /// True when `home` is not the user's own home folder.
+    public let isSandboxed: Bool
 
-    public init(home: URL? = nil) {
+    public init(home: URL? = nil, environment: [String: String] = ProcessInfo.processInfo.environment) {
         if let home {
             self.home = home
-        } else if let override = ProcessInfo.processInfo.environment["SKILLS_MANAGER_HOME"] {
+            isSandboxed = true
+        } else if let override = environment["SKILLS_MANAGER_HOME"] {
             self.home = URL(fileURLWithPath: override, isDirectory: true)
+            isSandboxed = true
         } else {
             self.home = FileManager.default.homeDirectoryForCurrentUser
+            isSandboxed = false
         }
+    }
+
+    /// The app's own usage history.
+    public var usageStoreFile: URL {
+        home.appending(path: "Library/Application Support/Skills Manager/usage-events.json")
+    }
+
+    /// The app's settings: the standard ones normally, a separate set per
+    /// sandbox folder otherwise.
+    public func makeDefaults() -> UserDefaults {
+        guard isSandboxed else { return .standard }
+        guard let defaults = UserDefaults(suiteName: sandboxDefaultsSuite) else {
+            // Falling back to .standard would write to the user's real settings.
+            preconditionFailure("Couldn't open sandbox settings \(sandboxDefaultsSuite)")
+        }
+        return defaults
+    }
+
+    /// Named after the folder's path: macOS always keeps settings files in the
+    /// real ~/Library/Preferences, even when the suite name is a path.
+    var sandboxDefaultsSuite: String {
+        let digest = SHA256.hash(data: Data(Canonical.path(home.path).utf8))
+        return "com.henrykkim.SkillsManager.sandbox." + digest.prefix(6).map { String(format: "%02x", $0) }.joined()
     }
 
     public var claudeDir: URL { home.appending(path: ".claude", directoryHint: .isDirectory) }

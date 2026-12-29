@@ -10,8 +10,9 @@ struct SkillsManagerApp: App {
         paths: ClaudePaths(), github: URLSessionGitHubClient(), runner: ShellCommandRunner())
     /// Sparkle's standard updater: checks on its own schedule (release builds
     /// only — see SU_AUTOMATIC_CHECKS) and always asks before installing.
+    /// Off in sandbox mode: it reads and writes the real app's settings.
     private let updaterController = SPUStandardUpdaterController(
-        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        startingUpdater: !ClaudePaths().isSandboxed, updaterDelegate: nil, userDriverDelegate: nil)
 
     var body: some Scene {
         WindowGroup {

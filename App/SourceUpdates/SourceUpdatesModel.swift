@@ -44,10 +44,11 @@ final class SourceUpdatesModel {
     }
 
     init(paths: ClaudePaths, github: GitHubClient, runner: CommandRunner,
-         defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = Date.init) {
+         defaults: UserDefaults? = nil, now: @escaping @Sendable () -> Date = Date.init) {
         self.paths = paths
         self.github = github
         self.installer = Installer(runner: runner)
+        let defaults = defaults ?? paths.makeDefaults()
         self.defaults = defaults
         self.now = now
         if let data = defaults.data(forKey: Key.findings),

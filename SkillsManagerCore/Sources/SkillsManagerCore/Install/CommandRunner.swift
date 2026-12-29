@@ -45,17 +45,31 @@ private final class OutputBuffer: @unchecked Sendable {
 
 /// Runs argv through the user's login shell so `npx`/`claude` resolve exactly
 /// as in Terminal. Spinners suppressed via NO_COLOR/CI/TERM.
+/// In sandbox mode the commands get the sandbox as their home folder, so an
+/// install can't change the user's real skills and plugins.
 public struct ShellCommandRunner: CommandRunner {
-    public init() {}
+    private let paths: ClaudePaths
+
+    public init(paths: ClaudePaths = ClaudePaths()) { self.paths = paths }
+
+    static func environment(base: [String: String], paths: ClaudePaths) -> [String: String] {
+        var env = base
+        env["NO_COLOR"] = "1"; env["CI"] = "1"; env["TERM"] = "dumb"; env["FORCE_COLOR"] = "0"
+        guard paths.isSandboxed else { return env }
+        env["HOME"] = paths.home.path
+        // These would send `claude`, `npx skills` or zsh back to real folders.
+        for key in env.keys where key == "CLAUDE_CONFIG_DIR" || key == "ZDOTDIR" || key.hasPrefix("XDG_") {
+            env[key] = nil
+        }
+        return env
+    }
 
     public func run(_ argv: [String], timeout: TimeInterval) async -> CommandResult {
         await withCheckedContinuation { continuation in
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/zsh")
             process.arguments = ["-lic", argv.map(Self.quote).joined(separator: " ")]
-            var env = ProcessInfo.processInfo.environment
-            env["NO_COLOR"] = "1"; env["CI"] = "1"; env["TERM"] = "dumb"; env["FORCE_COLOR"] = "0"
-            process.environment = env
+            process.environment = Self.environment(base: ProcessInfo.processInfo.environment, paths: paths)
             let out = Pipe(), err = Pipe()
             process.standardOutput = out; process.standardError = err
             process.standardInput = FileHandle.nullDevice

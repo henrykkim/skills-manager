@@ -36,21 +36,19 @@ final class UsageStore {
 
     private var data = UsageStoreData()
     private let paths: ClaudePaths
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
     private var refreshGeneration = 0
 
     private static let enabledKey = "usageTrackingEnabled"
     private static let windowKey = "usageWindow"
     private static let sortKey = "usageSort"
 
-    static var storeURL: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appending(path: "Skills Manager/usage-events.json")
-    }
+    var storeURL: URL { paths.usageStoreFile }
 
     init(paths: ClaudePaths = ClaudePaths()) {
         self.paths = paths
-        let d = UserDefaults.standard
+        let d = paths.makeDefaults()
+        defaults = d
         isEnabled = d.object(forKey: Self.enabledKey) == nil ? true : d.bool(forKey: Self.enabledKey)
         window = UsageWindow(rawValue: d.string(forKey: Self.windowKey) ?? "") ?? .last30Days
         sort = UsageSort(rawValue: d.string(forKey: Self.sortKey) ?? "") ?? .name
@@ -63,7 +61,7 @@ final class UsageStore {
         let generation = refreshGeneration
         isScanning = true
         let paths = self.paths
-        let url = Self.storeURL
+        let url = storeURL
         Task.detached(priority: .utility) {
             let previous = UsageStoreFile.load(at: url)
             let next = UsageScanner.scan(claudeCodeLogs: paths.claudeCodeLogsDir,
@@ -98,7 +96,7 @@ final class UsageStore {
     private func clear() {
         refreshGeneration += 1
         isScanning = false
-        UsageStoreFile.delete(at: Self.storeURL)
+        UsageStoreFile.delete(at: storeURL)
         data = UsageStoreData()
         lastScanned = nil
         rebuildStats()
