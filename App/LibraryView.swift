@@ -22,6 +22,8 @@ struct LibraryView: View {
     @State private var expandedNotes: Set<String> = []
     @State private var addFolderMessage: String?
     @State private var showInstall = false
+    /// Bumped when ⌘N is pressed while the panel is already open.
+    @State private var installFocusRequest = 0
     @State private var dismissedAccessNote = false
     @State private var showRecommendations = false
     @State private var recommendationsModel: RecommendationsModel?
@@ -70,7 +72,7 @@ struct LibraryView: View {
         .toolbar {
             sourceUpdatesToolbarItem
             ToolbarItem {
-                Button { showInstall = true } label: { Label("Install", systemImage: "plus") }
+                Button { toggleInstall() } label: { Label("Install", systemImage: "plus") }
                     .help("Install a skill or plugin from a link or command")
             }
         }
@@ -78,8 +80,6 @@ struct LibraryView: View {
         // ⌘N during the first-run note would silently do nothing.
         .sheet(item: activeSheet) { sheet in
             switch sheet {
-            case .install:
-                InstallSheet(model: installModel) { showInstall = false }
             case .projectAccess:
                 ProjectAccessSheet(
                     onContinue: { store.acknowledgeProjectAccess() },
@@ -90,7 +90,8 @@ struct LibraryView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .showInstallSheet)) { _ in showInstall = true }
+        .installPopover(isPresented: $showInstall, focusRequest: installFocusRequest, model: installModel)
+        .onReceive(NotificationCenter.default.publisher(for: .showInstallSheet)) { _ in openInstall() }
         .onAppear {
             if recommendationsModel == nil, !store.recommendations.isEmpty {
                 recommendationsModel = RecommendationsModel(catalog: store.recommendations, paths: ClaudePaths(),
@@ -103,13 +104,13 @@ struct LibraryView: View {
             if provider.canLoadObject(ofClass: NSURL.self) {
                 _ = provider.loadObject(ofClass: NSURL.self) { object, _ in
                     guard let url = (object as? NSURL)?.absoluteString else { return }
-                    Task { @MainActor in installModel.text = url; showInstall = true }
+                    Task { @MainActor in installModel.accept(url); openInstall() }
                 }
                 return true
             }
             _ = provider.loadObject(ofClass: NSString.self) { object, _ in
                 guard let s = object as? String else { return }
-                Task { @MainActor in installModel.text = s; showInstall = true }
+                Task { @MainActor in installModel.accept(s); openInstall() }
             }
             return true
         }
@@ -126,26 +127,41 @@ struct LibraryView: View {
     }
 
     private enum ActiveSheet: Identifiable {
-        case install, projectAccess, recommendations
+        case projectAccess, recommendations
         var id: Self { self }
     }
 
-    /// Install wins while it's open; then the first-run access note; then
+    /// Nothing while the Install panel is open, so the two never stack; a
+    /// hidden sheet returns when it closes. Then the first-run access note, then
     /// the Recommended sheet (first launch, or File → Recommended…).
     private var activeSheet: Binding<ActiveSheet?> {
         Binding(
             get: {
-                if showInstall { return .install }
+                if showInstall { return nil }
                 if store.needsProjectAccessNote && !dismissedAccessNote { return .projectAccess }
                 if showRecommendations || store.needsRecommendations { return .recommendations }
                 return nil
             },
             set: { newValue in
-                guard newValue == nil else { return }
-                if showInstall { showInstall = false }
-                else if store.needsProjectAccessNote && !dismissedAccessNote { dismissedAccessNote = true }
+                // Hidden for the Install panel, not dismissed.
+                guard newValue == nil, !showInstall else { return }
+                if store.needsProjectAccessNote && !dismissedAccessNote { dismissedAccessNote = true }
                 else { closeRecommendations() }
             })
+    }
+
+    private func openInstall() {
+        showInstall = true
+        installFocusRequest += 1
+    }
+
+    /// The + button closes the panel too, keeping what was pasted. It stays
+    /// open during an install, and a finished one starts fresh next time.
+    private func toggleInstall() {
+        guard showInstall else { openInstall(); return }
+        guard !installModel.isInstalling else { return }
+        if case .success = installModel.phase { installModel.reset() }
+        showInstall = false
     }
 
     private func closeRecommendations() {
@@ -277,7 +293,7 @@ struct LibraryView: View {
                     } description: {
                         Text("Nothing found in ~/.claude or ~/.agents yet.")
                     } actions: {
-                        Button("Install a Skill or Plugin") { showInstall = true }
+                        Button("Install a Skill or Plugin") { openInstall() }
                     }
                 } else {
                     ContentUnavailableView {
