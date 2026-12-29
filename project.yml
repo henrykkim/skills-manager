@@ -100,15 +100,19 @@ targets:
         SUAutomaticallyUpdate: false
         SUAllowsAutomaticUpdates: true
 
+# useTargetSettings: build for Apple silicon and Intel. Since XcodeGen 2.47 the
+# default builds only for the kind of Mac doing the build.
 schemes:
   SkillsManager:
     build:
+      buildArchitectures: useTargetSettings
       targets:
         SkillsManager: all
     run:
       config: Debug
   SkillsManagerHomeDepot:
     build:
+      buildArchitectures: useTargetSettings
       targets:
         SkillsManagerHomeDepot: all
     run:
