@@ -34,6 +34,7 @@ Native SwiftUI macOS app that shows which Claude Code skills and plugins are ins
 - Always write the cask as `henrykkim/tap/skills-manager`. An unrelated app in homebrew/cask has the same short name.
 - Hardened runtime stays off for local builds (Sparkle would crash at launch). CI turns it on.
 - Release builds need `CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO` or notarization rejects them.
+- Keep `buildArchitectures: useTargetSettings` on both schemes, or XcodeGen 2.47+ drops Intel support (0.6.0 shipped that way). `scripts/check-architectures.sh` guards it in CI.
 - `${VAR:-default}` doesn't work in xcconfig values. Override on the `xcodebuild` line.
 
 ## Two apps, one repo

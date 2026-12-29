@@ -63,6 +63,8 @@ jobs:
           scripts/check-update-settings.sh "build/Build/Products/Release/Skills Manager.app" YES
           scripts/check-update-settings.sh "build/Build/Products/Release/Skills Manager for Home Depot.app" YES \
             "https://github.com/henrykkim/skills-manager/releases/latest/download/appcast-homedepot.xml"
+          scripts/check-architectures.sh "build/Build/Products/Release/Skills Manager.app"
+          scripts/check-architectures.sh "build/Build/Products/Release/Skills Manager for Home Depot.app"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Re-sign Sparkle for notarization
