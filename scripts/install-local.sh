@@ -13,8 +13,8 @@ set -euo pipefail
 setopt null_glob
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SCHEME="SkillsManager"; APP_NAME="Skills Manager"
-if [[ "${1:-}" == "--home-depot" ]]; then SCHEME="SkillsManagerHomeDepot"; APP_NAME="Skills Manager for Home Depot"; fi
+SCHEME="SkillsManager"; APP_NAME="Skills Manager"; FEED="appcast.xml"
+if [[ "${1:-}" == "--home-depot" ]]; then SCHEME="SkillsManagerHomeDepot"; APP_NAME="Skills Manager for Home Depot"; FEED="appcast-homedepot.xml"; fi
 DEST="/Applications/$APP_NAME.app"
 DD="$(mktemp -d /tmp/skills-manager-dd.XXXXXX)"
 trap 'rm -rf "$DD"' EXIT
@@ -22,9 +22,18 @@ trap 'rm -rf "$DD"' EXIT
 cd "$REPO"
 [[ -d SkillsManager.xcodeproj ]] || xcodegen generate >/dev/null
 
+# Sparkle compares build numbers. Use the latest release's, so this build isn't
+# offered that release as an "update" but still gets the next one.
+BUILD="$(curl -fsSL --max-time 15 "https://github.com/henrykkim/skills-manager/releases/latest/download/$FEED" \
+  | sed -nE 's/.*<sparkle:version>([0-9]+)<.*/\1/p' | head -1)" || BUILD=""
+if [[ -z "$BUILD" ]]; then
+  BUILD=1
+  echo "⚠ Couldn't read the latest release's build number. Check for Updates may offer that release over this build."
+fi
+
 echo "▸ Building Release from $(git rev-parse --short HEAD) ($(git branch --show-current))"
 xcodebuild -project SkillsManager.xcodeproj -scheme "$SCHEME" \
-  -configuration Release -derivedDataPath "$DD" build 2>&1 \
+  -configuration Release -derivedDataPath "$DD" CURRENT_PROJECT_VERSION="$BUILD" build 2>&1 \
   | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
 BUILT="$DD/Build/Products/Release/$APP_NAME.app"
 [[ -d "$BUILT" ]] || { echo "build failed"; exit 1; }
@@ -43,7 +52,7 @@ find "$REPO" -path "*/Build/Products/*/$APP_NAME.app" -prune -print -exec rm -rf
 rm -rf "$REPO/build" "$REPO"/.claude/worktrees/*/build 2>/dev/null || true
 [[ "$REPO" == */.claude/worktrees/* ]] && rm -rf "${REPO%%/.claude/worktrees/*}/build" 2>/dev/null || true
 
-echo "▸ Installed $(defaults read "$DEST/Contents/Info.plist" CFBundleShortVersionString) — launching"
+echo "▸ Installed $(defaults read "$DEST/Contents/Info.plist" CFBundleShortVersionString) (build $BUILD) — launching"
 open "$DEST"
 # A build that dies at launch (e.g. a framework refused by library
 # validation) must not pass silently.
