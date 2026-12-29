@@ -60,7 +60,7 @@ Native SwiftUI macOS app that shows which Claude Code skills and plugins are ins
 ## Install drop-down
 
 - It is an `NSPopover` shown directly (`InstallPopover.swift`), not SwiftUI's `.popover`. On macOS 27 that one closes when you switch apps, even with `interactiveDismissDisabled`, and it snaps to new sizes while the heading dips.
-- It hangs from the toolbar item labelled "Install". Rename that button and the lookup must change too.
+- Anchor it to the window's content view at the + button's position, never to the toolbar item: SwiftUI replaces toolbar items on every library refresh, which closes the popover. The button is found by its label, "Install".
 - Cap its height to the room under the toolbar (`InstallPanelSizing`), or macOS flips it above the toolbar as it grows.
 - The paste box is our own text view because `TextEditor` drops links into the middle of existing text.
 
