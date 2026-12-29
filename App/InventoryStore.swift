@@ -14,8 +14,8 @@ final class InventoryStore {
     let recommendations: RecommendationsCatalog
     /// True until the Recommended sheet is dismissed once (spec §5).
     private(set) var needsRecommendations: Bool
-    private let paths = ClaudePaths()
-    private let defaults = UserDefaults.standard
+    private let paths: ClaudePaths
+    private let defaults: UserDefaults
     private var watcher: FileWatcher?
     private var sourcesWatcher: FileWatcher?
     private var loadGeneration = 0
@@ -34,10 +34,13 @@ final class InventoryStore {
     private static let scopeKey = "libraryScope"
     private static let recommendationsDismissedKey = "recommendationsDismissed"
 
-    init() {
-        addedFolders = (UserDefaults.standard.stringArray(forKey: Self.addedFoldersKey) ?? [])
+    init(paths: ClaudePaths = ClaudePaths()) {
+        self.paths = paths
+        let defaults = paths.makeDefaults()
+        self.defaults = defaults
+        addedFolders = (defaults.stringArray(forKey: Self.addedFoldersKey) ?? [])
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
-        needsProjectAccessNote = !UserDefaults.standard.bool(forKey: Self.projectAccessKey)
+        needsProjectAccessNote = !defaults.bool(forKey: Self.projectAccessKey)
         let catalogData = Bundle.main.url(forResource: "Recommendations", withExtension: "json")
             .flatMap { try? Data(contentsOf: $0) }
         recommendations = RecommendationsCatalog.load(catalogData)
@@ -46,7 +49,7 @@ final class InventoryStore {
                 .error("Recommendations.json could not be decoded; treating the catalog as empty.")
         }
         needsRecommendations = !recommendations.isEmpty
-            && !UserDefaults.standard.bool(forKey: Self.recommendationsDismissedKey)
+            && !defaults.bool(forKey: Self.recommendationsDismissedKey)
     }
 
     /// Idempotent: first call loads and starts watching; later calls are no-ops.
@@ -150,7 +153,7 @@ final class InventoryStore {
     /// After each load: a persisted or current project scope that the inventory
     /// no longer knows falls back to Everywhere, silently (spec §6).
     private func validateScope(against projects: [Project]) {
-        // Deliberately does not rewrite UserDefaults when falling back (e.g. a
+        // Deliberately does not rewrite the saved setting when falling back (e.g. a
         // scoped project is momentarily missing from `projects`): keeping the
         // originally requested key lets the scope restore itself if that
         // project reappears in a later scan.

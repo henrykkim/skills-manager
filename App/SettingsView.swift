@@ -1,4 +1,5 @@
 import AppKit
+import SkillsManagerCore
 import Sparkle
 import SwiftUI
 
@@ -19,6 +20,8 @@ struct SettingsView: View {
         Form {
             Section("Updates") {
                 Toggle("Download and install updates automatically", isOn: $updates.automaticallyDownloadsUpdates)
+                    // Sparkle keeps this in the real app's settings.
+                    .disabled(ClaudePaths().isSandboxed)
                 Text("When this is off, Skills Manager tells you about new versions and asks before installing.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -48,7 +51,7 @@ struct SettingsView: View {
                     HStack {
                         Spacer()
                         Button("Show Usage File in Finder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([UsageStore.storeURL])
+                            NSWorkspace.shared.activateFileViewerSelecting([usage.storeURL])
                         }
                         .disabled(!usageFileExists)
                         Button("Rescan Now") { usage.refresh() }
@@ -63,7 +66,7 @@ struct SettingsView: View {
     }
 
     private var usageFileExists: Bool {
-        FileManager.default.fileExists(atPath: UsageStore.storeURL.path)
+        FileManager.default.fileExists(atPath: usage.storeURL.path)
     }
 
     private var lastScannedText: String {

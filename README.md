@@ -48,7 +48,9 @@ cd SkillsManagerCore && swift test
 
 ## Sandbox mode
 
-Point the whole app at a fake home directory (nothing real is read):
+Point the whole app at a fake home directory. Your real skills, plugins, usage
+history and Skills Manager settings are not read or changed, and anything you
+install goes into the fake home. Updates are off in this mode.
 
 ```bash
 SKILLS_MANAGER_HOME=/path/to/fake/home \
