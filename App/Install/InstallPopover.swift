@@ -59,6 +59,8 @@ final class InstallPopoverController: NSObject, NSPopoverDelegate {
     private weak var parent: NSWindow?
     private var escapeMonitor: Any?
     private var lastFocusRequest = 0
+    /// Moved sideways from under the + button to stay on screen.
+    private var isShifted = false
 
     private var displayLink: CADisplayLink?
     private var startHeight: CGFloat = 0
@@ -87,6 +89,7 @@ final class InstallPopoverController: NSObject, NSPopoverDelegate {
     private func open(in window: NSWindow) {
         parent = window
         targetHeight = 0
+        isShifted = false
         updateRoom()
 
         let popover = NSPopover()
@@ -114,21 +117,13 @@ final class InstallPopoverController: NSObject, NSPopoverDelegate {
         self.popover = popover
         content.layoutSubtreeIfNeeded()
 
-        if let item = window.toolbar?.items.first(where: { $0.label == "Install" }) {
-            popover.show(relativeTo: item)
-        } else if let view = window.contentView {
-            // No + button to hang from: use the corner it normally sits in.
-            let area = view.convert(window.contentLayoutRect, from: nil)
-            let y = view.isFlipped ? area.minY : area.maxY - 1
-            popover.show(relativeTo: NSRect(x: area.maxX - 32, y: y, width: 1, height: 1),
-                         of: view, preferredEdge: view.isFlipped ? .maxY : .minY)
-        }
+        guard let view = window.contentView else { return }
+        popover.show(relativeTo: anchor(in: view), of: view, preferredEdge: view.isFlipped ? .maxY : .minY)
         content.window?.makeKey()
 
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let isEscape = event.keyCode == 53
-            let windowNumber = event.windowNumber
-            let handled = MainActor.assumeIsolated { isEscape && self?.handleEscape(windowNumber: windowNumber) == true }
+            let handled = MainActor.assumeIsolated { isEscape && self?.handleEscape() == true }
             return handled ? nil : event
         }
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification, NSWindow.didChangeScreenNotification] {
@@ -138,14 +133,46 @@ final class InstallPopoverController: NSObject, NSPopoverDelegate {
 
     /// Esc works in every state and wherever focus is, unless a half-typed
     /// character (Japanese, Korean…) needs it first.
-    private func handleEscape(windowNumber: Int) -> Bool {
-        guard let window = popover?.contentViewController?.view.window, window.windowNumber == windowNumber else { return false }
+    private func handleEscape() -> Bool {
+        // Not the event's own window: that can be the one behind the panel.
+        guard let window = popover?.contentViewController?.view.window, window.isKeyWindow else { return false }
         if let input = window.firstResponder as? NSTextView, input.hasMarkedText() { return false }
         requestClose()
         return true
     }
 
-    @objc private func parentMoved() { updateRoom() }
+    /// Where the + button is, in the window's own view. Not the button itself:
+    /// SwiftUI replaces toolbar items whenever the library refreshes, and a
+    /// popover closes when the view it hangs from goes away.
+    private func anchor(in view: NSView) -> NSRect {
+        if let button = parent?.toolbar?.items.first(where: { $0.label == "Install" })?.view, button.window === parent {
+            return view.convert(button.convert(button.bounds, to: nil), from: nil)
+        }
+        // No + button to be found: use the corner it normally sits in.
+        let area = view.convert(parent?.contentLayoutRect ?? .zero, from: nil)
+        return NSRect(x: area.maxX - 32, y: view.isFlipped ? area.minY - 1 : area.maxY, width: 1, height: 1)
+    }
+
+    @objc private func parentMoved() {
+        updateRoom()
+        guard let popover, let view = parent?.contentView else { return }
+        let anchor = anchor(in: view)
+        if popover.positioningRect != anchor { popover.positioningRect = anchor }
+        // The panel rides along with the window, even off the screen's edge.
+        // Once the move settles, showing it again brings it back into view,
+        // or back under the + button after that.
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(settle), object: nil)
+        perform(#selector(settle), with: nil, afterDelay: 0.2, inModes: [.default])
+    }
+
+    @objc private func settle() {
+        guard let popover, let parent, let view = parent.contentView, let screen = parent.screen,
+              let frame = popover.contentViewController?.view.window?.frame else { return }
+        let isOffScreen = frame.minX < screen.frame.minX || frame.maxX > screen.frame.maxX
+        guard isOffScreen || isShifted else { return }
+        isShifted = isOffScreen
+        popover.show(relativeTo: anchor(in: view), of: view, preferredEdge: view.isFlipped ? .maxY : .minY)
+    }
 
     private func updateRoom() {
         guard let parent, let screen = parent.screen ?? NSScreen.main else { return }
@@ -159,6 +186,7 @@ final class InstallPopoverController: NSObject, NSPopoverDelegate {
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
         NotificationCenter.default.removeObserver(self)
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
         popover = nil
         onClosed()
     }
